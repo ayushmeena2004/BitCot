@@ -193,5 +193,3 @@ provider prompt caching. Send fewer, shorter chunks and summarise long chats.
 **Fast tool selection with many tools.** Sending every schema makes requests slower and choices
 worse. Store the tool descriptions in a vector index and send only the few that match the
 question, or group tools by domain behind a small router. Run independent calls in parallel.
-#   B i t C o t  
- 
