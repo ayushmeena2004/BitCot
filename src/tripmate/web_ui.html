@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TripMate</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1d2430; --muted: #667085;
+    --line: #dfe3ea; --accent: #1f6feb; --accent-text: #ffffff;
+    --user: #e8f0fe; --error: #b42318; --ok: #067647;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1218; --panel: #171b22; --text: #e6e9ef; --muted: #98a2b3;
+      --line: #2a303b; --accent: #4c8dff; --accent-text: #0b1020;
+      --user: #1c2a44; --error: #f97066; --ok: #47cd89;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .app { max-width: 760px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; padding: 0 16px; }
+  header { padding: 20px 0 8px; }
+  h1 { margin: 0; font-size: 1.4rem; }
+  header p { margin: 2px 0 0; color: var(--muted); font-size: .9rem; }
+  #log { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 12px 0; }
+  .msg { max-width: 88%; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line);
+         background: var(--panel); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .msg.user { align-self: flex-end; background: var(--user); }
+  .msg.error { border-color: var(--error); color: var(--error); }
+  .msg.pending { color: var(--muted); font-style: italic; }
+  details { margin-top: 8px; font-size: .85rem; color: var(--muted); white-space: normal; }
+  summary { cursor: pointer; }
+  .call { margin-top: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+  .call b { color: var(--text); }
+  .call .ok { color: var(--ok); } .call .fail { color: var(--error); }
+  pre { margin: 6px 0 0; padding: 6px; max-height: 160px; overflow: auto; background: var(--bg);
+        border-radius: 6px; font-size: .8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 8px; }
+  .chip { border: 1px solid var(--line); background: var(--panel); color: var(--text);
+          border-radius: 999px; padding: 6px 12px; font-size: .85rem; cursor: pointer; }
+  .chip:hover { border-color: var(--accent); }
+  form { position: sticky; bottom: 0; display: flex; gap: 8px; padding: 12px 0 20px; background: var(--bg); }
+  input { flex: 1; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line);
+          background: var(--panel); color: var(--text); font: inherit; }
+  input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button.send { padding: 0 18px; border: 0; border-radius: 10px; background: var(--accent);
+                color: var(--accent-text); font: inherit; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>TripMate</h1>
+    <p>Ask about visas, weather, packing, safety and customs. Guides cover Bangkok, Barcelona, Reykjavik and Tokyo.</p>
+  </header>
+  <main id="log" aria-live="polite"></main>
+  <div class="chips" id="chips"></div>
+  <form id="form">
+    <input id="input" autocomplete="off" maxlength="2000" placeholder="e.g. What should I pack for Tokyo in December?" aria-label="Your question">
+    <button class="send" id="send" type="submit">Send</button>
+  </form>
+</div>
+<script>
+  const log = document.getElementById("log");
+  const form = document.getElementById("form");
+  const input = document.getElementById("input");
+  const send = document.getElementById("send");
+  const history = [];
+  const EXAMPLES = [
+    "What should I pack for Tokyo in December?",
+    "Do I need a visa for Barcelona? I have an Indian passport.",
+    "How hot is Bangkok in April?",
+    "Can you book my flight to Reykjavik?"
+  ];
+
+  EXAMPLES.forEach(text => {
+    const chip = document.createElement("button");
+    chip.type = "button"; chip.className = "chip"; chip.textContent = text;
+    chip.onclick = () => { input.value = text; form.requestSubmit(); };
+    document.getElementById("chips").appendChild(chip);
+  });
+
+  function addMessage(text, cls) {
+    const el = document.createElement("div");
+    el.className = "msg " + (cls || "");
+    el.textContent = text;
+    log.appendChild(el);
+    el.scrollIntoView({ block: "end" });
+    return el;
+  }
+
+  function addToolCalls(el, calls) {
+    if (!calls.length) return;
+    const details = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "Tools used (" + calls.length + ")";
+    details.appendChild(summary);
+    calls.forEach(call => {
+      const box = document.createElement("div");
+      box.className = "call";
+      const title = document.createElement("div");
+      const name = document.createElement("b");
+      name.textContent = call.tool;
+      const state = document.createElement("span");
+      state.className = call.ok ? "ok" : "fail";
+      state.textContent = call.ok ? " \u2713 ok" : " \u2717 failed";
+      title.append(name, state);
+      const reason = document.createElement("div");
+      reason.textContent = "Why: " + (call.reason || "(none given)");
+      const args = document.createElement("pre");
+      args.textContent = "arguments: " + JSON.stringify(call.arguments);
+      const out = document.createElement("pre");
+      out.textContent = "output: " + JSON.stringify(call.output, null, 2);
+      box.append(title, reason, args, out);
+      details.appendChild(box);
+    });
+    el.appendChild(details);
+  }
+
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const query = input.value.trim();
+    if (!query) return;
+    input.value = "";
+    addMessage(query, "user");
+    const pending = addMessage("Thinking\u2026", "pending");
+    send.disabled = input.disabled = true;
+    try {
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query, history: history.slice(-10) })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Request failed.");
+      pending.remove();
+      const reply = addMessage(data.answer, data.status === "ok" ? "" : "error");
+      addToolCalls(reply, data.tool_calls);
+      if (data.status === "ok") {
+        history.push({ role: "user", content: query }, { role: "assistant", content: data.answer });
+      }
+    } catch (error) {
+      pending.remove();
+      addMessage("Could not reach TripMate: " + error.message, "error");
+    } finally {
+      send.disabled = input.disabled = false;
+      input.focus();
+    }
+  });
+  input.focus();
+</script>
+</body>
+</html>

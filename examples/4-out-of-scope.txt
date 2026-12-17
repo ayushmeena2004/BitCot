@@ -1,0 +1,9 @@
+$ tripmate "Can you book my flight to Reykjavik?"
+[trace] query
+          query: Can you book my flight to Reykjavik?
+[trace] decision
+          step: 1
+          action: answer
+          tools: []
+
+TripMate: I’m not able to make bookings, but I can help with travel information such as visa requirements, the best time to visit, weather expectations, packing suggestions, safety tips and local customs for Reykjavik. Let me know what you’d like to learn!

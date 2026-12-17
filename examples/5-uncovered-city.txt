@@ -1,0 +1,31 @@
+$ tripmate "What should I pack for Rome in May?"
+[trace] query
+          query: What should I pack for Rome in May?
+[trace] decision
+          step: 1
+          action: call_tools
+          tools: ["get_weather_forecast"]
+[trace] tool_call
+          tool: get_weather_forecast
+          arguments: {"city": "Rome", "date_or_month": "May"}
+          reason: Provide typical May weather for Rome to suggest packing items.
+[trace] tool_result
+          tool: get_weather_forecast
+          output: {"city": "Rome", "country": "Italy", "period": "typical May", "basis": "average of the last 3 years, not a forecast", "conditions": "mild, occasional rain", "temp_range_c": [14, 24], "precipitation_mm_per_day": 2.8}
+[trace] decision
+          step: 2
+          action: answer
+          tools: []
+
+TripMate: For a May trip to Rome you can expect mild weather with daytime highs around 24 °C and evenings near 14 °C, plus occasional rain (about 3 mm / day on average).  
+
+**Packing basics**
+- Light‑weight shirts/t‑shirts and a couple of long‑sleeve tops for cooler evenings.  
+- A light jacket or sweater that you can layer.  
+- A compact, packable rain‑umbrella or a waterproof jacket.  
+- Comfortable walking shoes (sneakers or sturdy flats) – you’ll do a lot of strolling on cobblestones.  
+- Shorts or lightweight trousers; consider a mix for changing temperatures.  
+- Sunglasses and a hat for sunny midday periods.  
+- A small day‑pack for water, snacks, and any rain gear you might need.  
+
+Because we don’t have a detailed Rome guide, you might also want to check local customs (e.g., modest dress when visiting churches) and safety tips on a travel site or embassy page before you go. Safe travels!

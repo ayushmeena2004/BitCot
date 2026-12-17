@@ -1,0 +1,20 @@
+$ tripmate "How hot is Bangkok in April?"
+[trace] query
+          query: How hot is Bangkok in April?
+[trace] decision
+          step: 1
+          action: call_tools
+          tools: ["get_weather_forecast"]
+[trace] tool_call
+          tool: get_weather_forecast
+          arguments: {"city": "Bangkok", "date_or_month": "April"}
+          reason: Provide typical temperature range for Bangkok in April
+[trace] tool_result
+          tool: get_weather_forecast
+          output: {"city": "Bangkok", "country": "Thailand", "period": "typical April", "basis": "average of the last 3 years, not a forecast", "conditions": "hot, occasional rain", "temp_range_c": [28, 36], "precipitation_mm_per_day": 1.5}
+[trace] decision
+          step: 2
+          action: answer
+          tools: []
+
+TripMate: Bangkok in April is typically hot, with average temperatures ranging from about 28 °C to 36 °C, and occasional rain (around 1.5 mm of precipitation per day).
