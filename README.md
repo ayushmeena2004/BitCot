@@ -108,15 +108,147 @@ was called; it is logged and removed before the tool runs.
 
 ## Example runs
 
-Record real traces with your own model (this needs `.env`):
+These are real traces recorded with `openai/gpt-oss-120b` on Groq (`python scripts/record_examples.py`).
+Each one shows the input, the tool calls with the reason the model gave, the tool results and the
+final answer. The full files are in [examples/](examples/), and `examples/trace-log.jsonl` holds the
+same runs as structured JSON lines.
+
+### 1. Multi-tool: packing question (guide + weather)
+
+The model first looks up the packing tips, then decides it also needs the weather for that month,
+and combines both in one answer.
+
+```text
+$ tripmate "What should I pack for Tokyo in December?"
+[trace] query
+          query: What should I pack for Tokyo in December?
+[trace] decision
+          step: 1
+          action: call_tools
+          tools: ["search_destination_guide"]
+[trace] tool_call
+          tool: search_destination_guide
+          arguments: {"query": "packing tips for Tokyo in December"}
+          reason: Need packing advice specific to Tokyo in December
+[trace] tool_result
+          tool: search_destination_guide
+          output:
+            - [Tokyo | Packing Tips] Layered clothing works well given seasonal variation. Comfortable walking shoes are essential given how much travel is done on foot and via train stations. In summer, light breathable fabrics and a portable fan or cooling towel help with humidity; in winter, warm layers are needed as many older buildings are not centrally heated.
+            - [Tokyo | Visa & Entry] Many nationalities — including most EU countries, the UK, the US, Canada, and Australia — can enter Japan visa-free for short tourist stays (typically up to 90 days), though exact allowances vary by passport. Travelers should have a valid passport with sufficient remaining validity and often a return/onward ticket.
+            - [Tokyo | Best Time To Visit] Spring (March–May) is popular for cherry blossoms, with mild temperatures. Autumn (September–November) offers similarly mild weather and autumn foliage. Summer (June–August) is hot and humid with a rainy season in June. Winter (December–February) is cool and dry, generally the least crowded season.
+[trace] decision
+          step: 2
+          action: call_tools
+          tools: ["get_weather_forecast"]
+[trace] tool_call
+          tool: get_weather_forecast
+          arguments: {"city": "Tokyo", "date_or_month": "December"}
+          reason: Need typical December weather for packing advice
+[trace] tool_result
+          tool: get_weather_forecast
+          output: {"city": "Tokyo", "country": "Japan", "period": "typical December", "basis": "average of the last 3 years, not a forecast", "conditions": "cold, occasional rain", "temp_range_c": [3, 12], "precipitation_mm_per_day": 0.9}
+[trace] decision
+          step: 3
+          action: answer
+          tools: []
+
+TripMate: For Tokyo in December, expect cool‑dry weather with average highs around 12 °C and lows near 3 °C, plus occasional rain. Pack layered clothing: a warm coat or insulated jacket, sweaters, long‑sleeve shirts, and thermal base layers. Bring a scarf, gloves, and a hat for chilly mornings/evenings, as well as comfortable walking shoes and a compact umbrella or rain‑proof jacket for the occasional shower.
+```
+
+### 2. Out-of-scope request (no tool called)
+
+The agent says it cannot book flights and offers what it can do. It does not invent a booking.
+
+```text
+$ tripmate "Can you book my flight to Reykjavik?"
+[trace] query
+          query: Can you book my flight to Reykjavik?
+[trace] decision
+          step: 1
+          action: answer
+          tools: []
+
+TripMate: I’m not able to make bookings, but I can help with travel information such as visa requirements, the best time to visit, weather expectations, packing suggestions, safety tips and local customs for Reykjavik. Let me know what you’d like to learn!
+```
+
+### 3. Single tool: destination guide
+
+```text
+$ tripmate "Do I need a visa for Barcelona? I have an Indian passport."
+[trace] query
+          query: Do I need a visa for Barcelona? I have an Indian passport.
+[trace] decision
+          step: 1
+          action: call_tools
+          tools: ["search_destination_guide"]
+[trace] tool_call
+          tool: search_destination_guide
+          arguments: {"query": "visa requirements for Barcelona for Indian passport"}
+          reason: Provide visa and entry information for Barcelona for an Indian passport holder.
+[trace] tool_result
+          tool: search_destination_guide
+          output:
+            - [Barcelona | Visa & Entry] Spain is part of the Schengen Area. Visitors from the EU, UK, US, Canada, and Australia typically do not need a visa for short tourist stays (usually up to 90 days within a 180-day period); requirements for other nationalities vary.
+            - [Barcelona | Best Time To Visit] Late spring (May–June) and early autumn (September–October) offer warm, pleasant weather without the peak summer crowds and heat. Summer (July–August) is hot and the most crowded/tourist-heavy season. Winter is mild compared to much of Europe but can be cool and occasionally rainy.
+            - [Barcelona | Packing Tips] Comfortable walking shoes are recommended given how walkable the city is. Light layers work well for most of the year; a light jacket is useful for cooler evenings even in summer. Modest attire (shoulders covered) is expected when visiting churches such as the Sagrada Família.
+[trace] decision
+          step: 2
+          action: answer
+          tools: []
+
+TripMate: Indian passport holders generally need a Schengen short‑stay visa to visit Barcelona (Spain). Make sure to apply at the Spanish consulate or a visa‑application centre and bring the usual documents (travel itinerary, proof of accommodation, travel insurance, financial means, etc.). Check the latest requirements with the Spanish embassy or consulate before you travel.
+```
+
+> Note: the guide only says that requirements for other nationalities "vary". The Schengen
+> statement in the answer comes from the model's own knowledge, not the retrieved text. This is
+> the grounding gap described under Known limitations.
+
+### 4. City not in the guides (fallback to weather only)
+
+Rome is not in the data pack, so the model does not use the guide. It answers from the weather
+tool and says that it has no Rome guide.
+
+```text
+$ tripmate "What should I pack for Rome in May?"
+[trace] query
+          query: What should I pack for Rome in May?
+[trace] decision
+          step: 1
+          action: call_tools
+          tools: ["get_weather_forecast"]
+[trace] tool_call
+          tool: get_weather_forecast
+          arguments: {"city": "Rome", "date_or_month": "May"}
+          reason: Provide typical May weather for Rome to suggest packing items.
+[trace] tool_result
+          tool: get_weather_forecast
+          output: {"city": "Rome", "country": "Italy", "period": "typical May", "basis": "average of the last 3 years, not a forecast", "conditions": "mild, occasional rain", "temp_range_c": [14, 24], "precipitation_mm_per_day": 2.8}
+[trace] decision
+          step: 2
+          action: answer
+          tools: []
+
+TripMate: For a May trip to Rome you can expect mild weather with daytime highs around 24 °C and evenings near 14 °C, plus occasional rain (about 3 mm / day on average).  
+
+**Packing basics**
+- Light‑weight shirts/t‑shirts and a couple of long‑sleeve tops for cooler evenings.  
+- A light jacket or sweater that you can layer.  
+- A compact, packable rain‑umbrella or a waterproof jacket.  
+- Comfortable walking shoes (sneakers or sturdy flats) – you’ll do a lot of strolling on cobblestones.  
+- Shorts or lightweight trousers; consider a mix for changing temperatures.  
+- Sunglasses and a hat for sunny midday periods.  
+- A small day‑pack for water, snacks, and any rain gear you might need.  
+
+Because we don’t have a detailed Rome guide, you might also want to check local customs (e.g., modest dress when visiting churches) and safety tips on a travel site or embassy page before you go. Safe travels!
+```
+
+A single weather question (`examples/2-single-tool-weather.txt`) is also recorded.
+
+To record new traces with your own model (needs `.env`):
 
 ```powershell
 python scripts/record_examples.py
 ```
-
-It runs a guide question, a weather question, a multi-tool packing question, an
-out-of-scope request and an uncovered city, and saves each full trace to
-[examples/](examples/).
 
 ## Error handling
 
@@ -136,6 +268,8 @@ out-of-scope request and an uncovered city, and saves each full trace to
 - **Plain tool-calling loop, no agent framework.** With two tools, the loop is short enough to
   read in one sitting, and every decision is visible and testable. LangGraph would be worth
   adding for branching flows, saved state or human approval steps.
+- **LLM used for the recorded runs:** `openai/gpt-oss-120b` through Groq's free OpenAI-compatible
+  endpoint (`OPENAI_BASE_URL` in `.env`). It supports tool calling and needs no code change from OpenAI.
 - **OpenAI chat completions API.** Tool calling is reliable, and many other services offer the
   same API, so changing provider only needs new settings.
 - **ChromaDB in memory with a local MiniLM model.** Embedding needs no key and costs nothing.
@@ -160,6 +294,7 @@ out-of-scope request and an uncovered city, and saves each full trace to
   the embassy.
 - Scope and grounding rules are in the prompt, so they depend on the model following them.
   Nothing checks the final answer against the tool results.
+- The model can add facts from its own knowledge that are not in the retrieved chunks (see example 3).
 - Answer quality depends on the model. The live tests check tool choice, not wording.
 - Small models sometimes leave out `reason`. The trace then says that none was given.
 - The guide search needs the city's name in the query. A country ("visa for Japan") returns
